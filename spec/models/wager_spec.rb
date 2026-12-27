@@ -294,4 +294,53 @@ RSpec.describe Wager, type: :model do
       expect(Wager.matching_scope(scope_type: "game", game_id: game.id, kind_group: "moneyline")).to be_empty
     end
   end
+
+  describe ".cancel_expired_pending" do
+    let(:account) { create_account(user: create_user) }
+
+    def wager_on_game_starting(starts_at, status: :pending)
+      card = create_full_card(game: create_game(starts_at: starts_at))
+      create_wager(account: account, line: card[:away_spread], status: status)
+    end
+
+    it "cancels an unconfirmed wager a day after kickoff" do
+      wager = wager_on_game_starting(25.hours.ago)
+
+      expect(Wager.cancel_expired_pending).to eq(1)
+      expect(wager.reload).to be_canceled
+    end
+
+    it "leaves a wager on a game less than a day old on the slip" do
+      wager = wager_on_game_starting(23.hours.ago)
+
+      expect(Wager.cancel_expired_pending).to eq(0)
+      expect(wager.reload).to be_pending
+    end
+
+    it "leaves a wager on an upcoming game on the slip" do
+      wager = wager_on_game_starting(2.days.from_now)
+
+      expect(Wager.cancel_expired_pending).to eq(0)
+      expect(wager.reload).to be_pending
+    end
+
+    it "leaves a wager confirmed after the expired ids were read" do
+      wager = wager_on_game_starting(25.hours.ago)
+      allow(Wager).to receive(:lock).and_wrap_original do |original|
+        wager.update_column(:status, Wager.statuses[:confirmed])
+        original.call
+      end
+
+      expect(Wager.cancel_expired_pending).to eq(0)
+      expect(wager.reload).to be_confirmed
+    end
+
+    it "never touches a confirmed wager" do
+      wager = wager_on_game_starting(25.hours.ago, status: :confirmed)
+
+      Wager.cancel_expired_pending
+
+      expect(wager.reload).to be_confirmed
+    end
+  end
 end

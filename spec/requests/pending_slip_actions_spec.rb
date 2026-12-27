@@ -80,6 +80,17 @@ RSpec.describe "Confirming and cancelling a pending slip", type: :request do
     end
   end
 
+  describe "removing a wager that expired while the page was open" do
+    it "says it is already cancelled, and keeps the record" do
+      big_wager.update!(status: :canceled)
+
+      delete wager_path(big_wager), xhr: true
+
+      expect(response.body).to include("already been cancelled")
+      expect(big_wager.reload).to be_canceled
+    end
+  end
+
   # The request specs above pin the controller. This pins the other half: the
   # button on each slip has to say which slip it is on.
   describe "the bet slips page" do
