@@ -54,6 +54,15 @@ RSpec.describe "score:wagers" do
     expect(WagerScorer).to have_received(:run)
   end
 
+  it "clears unconfirmed wagers that have expired" do
+    window(nfl: false, ncaaf: false)
+    allow(Wager).to receive(:cancel_expired_pending)
+
+    run_task
+
+    expect(Wager).to have_received(:cancel_expired_pending)
+  end
+
   it "scores the wagers when neither sport is worth fetching" do
     window(nfl: false, ncaaf: false)
 

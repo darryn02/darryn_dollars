@@ -1,6 +1,9 @@
 class Wager < ApplicationRecord
   DEFAULT_MIN_WAGER = ENV.fetch('MIN_WAGER', 50).to_i
   WINDOW = ENV.fetch("WAGER_WINDOW_HOURS", 24).to_i.hours
+  # How long after kickoff a wager nobody confirmed stays on its slip. Long
+  # enough to cover a second half, which has no start time of its own.
+  PENDING_EXPIRY = 24.hours
 
   belongs_to :account
   belongs_to :bet_slip
@@ -21,6 +24,18 @@ class Wager < ApplicationRecord
   validate :line_must_be_active
   validate :account_has_sufficient_credit
   validate :moneyline_is_offerable
+
+  # Canceled rather than destroyed, so there is still a record of it. Each one
+  # is re-checked under a row lock, because a player can confirm, move or
+  # delete a wager while this is running.
+  def self.cancel_expired_pending
+    pending.joins(line: :game).where(games: { starts_at: ...PENDING_EXPIRY.ago }).pluck(:id).count do |id|
+      transaction do
+        wager = lock.find_by(id: id)
+        wager&.pending? && wager.update!(status: :canceled)
+      end
+    end
+  end
 
   def self.historical
     where(status: [:win, :loss, :push])
