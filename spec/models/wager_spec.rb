@@ -324,6 +324,17 @@ RSpec.describe Wager, type: :model do
       expect(wager.reload).to be_pending
     end
 
+    it "leaves a wager confirmed after the expired ids were read" do
+      wager = wager_on_game_starting(25.hours.ago)
+      allow(Wager).to receive(:lock).and_wrap_original do |original|
+        wager.update_column(:status, Wager.statuses[:confirmed])
+        original.call
+      end
+
+      expect(Wager.cancel_expired_pending).to eq(0)
+      expect(wager.reload).to be_confirmed
+    end
+
     it "never touches a confirmed wager" do
       wager = wager_on_game_starting(25.hours.ago, status: :confirmed)
 

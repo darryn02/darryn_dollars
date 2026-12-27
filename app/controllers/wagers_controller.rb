@@ -32,6 +32,9 @@ class WagersController < ApplicationController
     if @wager.pending?
       @wager.destroy
       @notice = "Wager #{@wager.id} has been cancelled."
+    elsif @wager.canceled?
+      # Expired while the page was open.
+      @error = "That wager has already been cancelled.".html_safe
     else
       @error = "Confirmed wagers cannot be cancelled.".html_safe
     end
